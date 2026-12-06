@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, Check, ChevronRight, Expand, Focus, Menu, Moon, Settings as SettingsIcon, Sun, Volume2, VolumeX, X } from 'lucide-react';
-import { createDefaults, getExamState, getManualRemaining, latestReminderMessage, reminderEvents, sortSessions, splitRemaining } from './domain';
+import { createDefaults, getExamState, getManualRemaining, latestReminderMessage, reminderEvents, sortSessions, splitRemaining, toggleManualTimer } from './domain';
 import type { AppData, ExamMode, ExamSession, Settings } from './domain';
 import { FlipClock, ManualControls } from './Clock';
 import { ModeEditor, ModeLibrary } from './ModePages';
@@ -46,6 +46,9 @@ function displayDate(date: string) {
   return `${y}年${Number(m)}月${Number(d)}日`;
 }
 function uid() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+function isInteractive(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest('button, input, select, textarea, a[href], [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="textbox"], [tabindex]:not([tabindex="-1"])');
+}
 
 function App() {
   const [data, setData] = useState<AppData>(loadData);
@@ -62,6 +65,7 @@ function App() {
     catch { fired.current = new Set(); }
   }
   const focusRef = useRef(false);
+  const homeScroll = useRef<{ x: number; y: number } | null>(null);
   const mode = data.modes.find(m => m.id === data.selectedModeId) ?? data.modes[0];
   const exam = getExamState(mode.sessions, now);
   const remaining = data.timerMode === 'auto' ? exam.remainingMs : getManualRemaining(data.manual, now);
@@ -120,19 +124,51 @@ function App() {
   }, [now, page]);
   useEffect(() => { if (!notice) return; const timeout = window.setTimeout(() => setNotice(''), 8000); return () => clearTimeout(timeout); }, [notice]);
   const leaveFocus = useCallback(() => {
+    if (!focusRef.current) return;
     focusRef.current = false;
-    setPage('home');
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {}).finally(() => setPage('home'));
+    } else setPage('home');
+  }, []);
+  useLayoutEffect(() => {
+    if (page === 'focus') window.scrollTo(0, 0);
+    else if (page === 'home' && homeScroll.current) {
+      window.scrollTo(homeScroll.current.x, homeScroll.current.y);
+      homeScroll.current = null;
+    }
+  }, [page]);
+  const toggleFocusTimer = useCallback(() => {
+    const currentTime = Date.now();
+    setNow(currentTime);
+    setData(old => {
+      if (old.timerMode !== 'manual') return old;
+      const manual = toggleManualTimer(old.manual, currentTime);
+      return manual ? { ...old, manual } : old;
+    });
   }, []);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && focusRef.current) leaveFocus(); };
     const onFullscreen = () => { if (!document.fullscreenElement && focusRef.current) { focusRef.current = false; setPage('home'); } };
-    window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFullscreen);
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFullscreen); };
-  }, [leaveFocus]);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    return () => document.removeEventListener('fullscreenchange', onFullscreen);
+  }, []);
+  useEffect(() => {
+    if (page !== 'focus') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { if (!event.repeat) leaveFocus(); return; }
+      if (data.timerMode !== 'manual' || (event.key !== ' ' && event.key !== 'Enter') || isInteractive(event.target)) return;
+      if (event.key === ' ') event.preventDefault();
+      if (!event.repeat) toggleFocusTimer();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [page, data.timerMode, leaveFocus, toggleFocusTimer]);
   const enterFocus = async () => {
+    homeScroll.current = { x: window.scrollX, y: window.scrollY };
     focusRef.current = true; setPage('focus');
-    try { await document.documentElement.requestFullscreen?.(); } catch { /* The in-page focus view remains available. */ }
+    try {
+      await document.documentElement.requestFullscreen?.();
+      if (!focusRef.current && document.fullscreenElement === document.documentElement) await document.exitFullscreen();
+    } catch { /* The in-page focus view remains available. */ }
   };
   const updateSettings = (patch: Partial<Settings>) => {
     if (patch.visual === false) setNotice('');
@@ -164,7 +200,7 @@ function App() {
     {page === 'modes' && <ModeLibrary modes={data.modes} selectedId={mode.id} onSelect={id => { setData(old => ({ ...old, selectedModeId: id })); setPage('home'); }} onEdit={edit} onCreate={create} onBack={() => setPage('home')} />}
     {page === 'editor' && editMode && <ModeEditor key={editMode.id} mode={editMode} onSave={save} onCancel={() => { setEditMode(null); setPage('modes'); }} />}
     {page === 'settings' && <main className="subpage settings-page"><button className="back-link" onClick={() => setPage('home')}><ArrowLeft size={16} /> 返回首页</button><div className="subpage-heading"><span className="section-kicker">PREFERENCES</span><h1>系统设置</h1><p>按照你的习惯，调整专注空间。</p></div><div className="settings-group"><div className="settings-heading"><span>01</span><div><h2>外观设置</h2><p>选择你喜欢的视觉模式</p></div></div><div className="settings-row"><div><strong>主题外观</strong><p>在深色与浅色之间切换</p></div><div className="setting-options"><button className={data.settings.theme === 'dark' ? 'selected' : ''} onClick={() => updateSettings({ theme: 'dark' })}><Moon size={15} /> 深色</button><button className={data.settings.theme === 'light' ? 'selected' : ''} onClick={() => updateSettings({ theme: 'light' })}><Sun size={15} /> 浅色</button></div></div></div><div className="settings-group"><div className="settings-heading"><span>02</span><div><h2>提醒设置</h2><p>让重要时刻不被错过</p></div></div><SettingToggle title="声音提醒" detail="考试开始、结束及最后 5 分钟和 1 分钟" enabled={data.settings.sound} onChange={() => updateSettings({ sound: !data.settings.sound })} /><SettingToggle title="视觉提醒" detail="在页面中显示考试状态提示" enabled={data.settings.visual} onChange={() => updateSettings({ visual: !data.settings.visual })} /><p className="settings-hint">提醒需要网页保持打开；浏览器限制可能影响后台声音。</p></div><div className="settings-group"><div className="settings-heading"><span>03</span><div><h2>显示设置</h2><p>选择习惯的时间格式</p></div></div><div className="settings-row"><div><strong>时间格式</strong><p>用于考试日程中的时间显示</p></div><div className="setting-options"><button className={data.settings.timeFormat === '24' ? 'selected' : ''} onClick={() => updateSettings({ timeFormat: '24' })}>24 小时</button><button className={data.settings.timeFormat === '12' ? 'selected' : ''} onClick={() => updateSettings({ timeFormat: '12' })}>12 小时</button></div></div></div><p className="settings-saved"><Check size={15} /> 设置自动保存在此浏览器</p></main>}
-    {page === 'focus' && <main className="focus-view"><button className="focus-exit" onClick={leaveFocus}><X size={18} /> 退出专注 <span>ESC</span></button><div className="focus-inner"><div className="focus-brand"><Focus size={16} /> EXAM CLOCK · 专注时刻</div>{focusModeLabel && <div className="focus-mode">{focusModeLabel}</div>}<div className="countdown-label">{statusLabel}{timeParts.days > 0 && <span className="days-value">还有 <strong>{timeParts.days}</strong> 天</span>}</div><FlipClock milliseconds={remaining} syncKey={clockSyncKey} large />{focusTitle !== statusLabel && <h1>{focusTitle}</h1>}<p>{data.timerMode === 'manual' ? '按自己的节奏开始' : session ? `${displayDate(session.date)} · ${displayTime(session.start, data.settings.timeFormat)} — ${displayTime(session.end, data.settings.timeFormat)}` : '把时间留给此刻'}</p><div className="focus-bottom">STAY FOCUSED · ONE MOMENT AT A TIME</div></div></main>}
+    {page === 'focus' && <main className="focus-view" onClick={event => { if (data.timerMode === 'manual' && !isInteractive(event.target)) toggleFocusTimer(); }}><button className="focus-exit" onClick={leaveFocus}><X size={18} /> 退出专注 <span>ESC</span></button><div className="focus-inner"><div className="focus-brand"><Focus size={16} /> EXAM CLOCK · 专注时刻</div>{focusModeLabel && <div className="focus-mode">{focusModeLabel}</div>}<div className="countdown-label">{statusLabel}{timeParts.days > 0 && <span className="days-value">还有 <strong>{timeParts.days}</strong> 天</span>}</div><FlipClock milliseconds={remaining} syncKey={clockSyncKey} large />{focusTitle !== statusLabel && <h1>{focusTitle}</h1>}<p>{data.timerMode === 'manual' ? '按自己的节奏开始' : session ? `${displayDate(session.date)} · ${displayTime(session.start, data.settings.timeFormat)} — ${displayTime(session.end, data.settings.timeFormat)}` : '把时间留给此刻'}</p><div className="focus-bottom">STAY FOCUSED · ONE MOMENT AT A TIME</div></div>{data.timerMode === 'manual' && <div className="focus-hint">点击空白处 / 空格 / 回车：开始 · 暂停</div>}</main>}
   </div>;
 }
 function SettingToggle({title, detail, enabled, onChange}: {title:string; detail:string; enabled:boolean; onChange:()=>void}) {

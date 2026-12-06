@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaults, getExamState, getSessionBounds, getManualRemaining, reminderEvents, sortSessions, splitRemaining, validateMode } from './domain'
+import { createDefaults, getExamState, getSessionBounds, getManualRemaining, reminderEvents, sortSessions, splitRemaining, toggleManualTimer, validateMode } from './domain'
 import type { ExamMode, ExamSession } from './domain'
 
 const session = (id: string, date: string, start: string, end: string): ExamSession => ({ id, subject: id, date, start, end })
@@ -30,6 +30,19 @@ describe('考试状态', () => {
 })
 
 describe('日程与倒计时', () => {
+  it('手动计时依次开始、暂停、继续，并在到期后重新开始', () => {
+    const initial = { durationMs: 10000, remainingMs: 10000, deadline: null }
+    const started = toggleManualTimer(initial, 1000)!
+    expect(started).toEqual({ durationMs: 10000, remainingMs: 10000, deadline: 11000 })
+    const paused = toggleManualTimer(started, 4000)!
+    expect(paused).toEqual({ durationMs: 10000, remainingMs: 7000, deadline: null })
+    const resumed = toggleManualTimer(paused, 5000)!
+    expect(resumed).toEqual({ durationMs: 10000, remainingMs: 7000, deadline: 12000 })
+    expect(toggleManualTimer(resumed, 12000)).toEqual({ durationMs: 10000, remainingMs: 10000, deadline: 22000 })
+  })
+  it('零时长的手动计时不能启动', () => {
+    expect(toggleManualTimer({ durationMs: 0, remainingMs: 0, deadline: null }, 1000)).toBeNull()
+  })
   it('排序不会改变原数组', () => {
     const input = [second, first]
     expect(sortSessions(input).map(x => x.id)).toEqual(['政治', '英语'])

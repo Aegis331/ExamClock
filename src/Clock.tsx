@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { splitRemaining, type ManualTimer } from './domain'
+import { splitRemaining, toggleManualTimer, type ManualTimer } from './domain'
 import './clock.css'
 
 type FlipClockProps = { milliseconds: number; large?: boolean; syncKey?: string }
@@ -119,18 +119,13 @@ export function ManualControls({ timer, now, onChange }: ManualControlsProps) {
   }
 
   const startOrPause = () => {
-    const currentTime = Date.now()
-    if (timer.deadline !== null && timer.deadline > currentTime) {
-      onChange({ ...timer, remainingMs: timer.deadline - currentTime, deadline: null })
-      return
-    }
-    const nextRemaining = timer.deadline !== null || timer.remainingMs <= 0 ? timer.durationMs : timer.remainingMs
-    if (nextRemaining <= 0) {
+    const next = toggleManualTimer(timer, Date.now())
+    if (!next) {
       setError('请先设置大于零的计时时长。')
       return
     }
     setError('')
-    onChange({ ...timer, remainingMs: nextRemaining, deadline: currentTime + nextRemaining })
+    onChange(next)
   }
 
   return (

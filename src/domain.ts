@@ -139,6 +139,14 @@ export function getManualRemaining(manual: ManualTimer, now: number): number {
   return Math.max(0, manual.deadline === null ? manual.remainingMs : manual.deadline - now)
 }
 
+export function toggleManualTimer(timer: ManualTimer, now: number): ManualTimer | null {
+  if (timer.deadline !== null && timer.deadline > now) {
+    return { ...timer, remainingMs: timer.deadline - now, deadline: null }
+  }
+  const remainingMs = timer.deadline !== null || timer.remainingMs <= 0 ? timer.durationMs : timer.remainingMs
+  return remainingMs > 0 ? { ...timer, remainingMs, deadline: now + remainingMs } : null
+}
+
 export function splitRemaining(ms: number): { days: number; hours: number; minutes: number; seconds: number } {
   const seconds = Math.ceil(Math.max(0, ms) / 1000)
   return { days: Math.floor(seconds / 86400), hours: Math.floor(seconds / 3600) % 24, minutes: Math.floor(seconds / 60) % 60, seconds: seconds % 60 }
