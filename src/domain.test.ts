@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaults, getExamState, getManualRemaining, reminderEvents, sortSessions, splitRemaining, validateMode } from './domain'
+import { createDefaults, getExamState, getSessionBounds, getManualRemaining, reminderEvents, sortSessions, splitRemaining, validateMode } from './domain'
 import type { ExamMode, ExamSession } from './domain'
 
 const session = (id: string, date: string, start: string, end: string): ExamSession => ({ id, subject: id, date, start, end })
 const at = (date: string, time: string) => new Date(`${date}T${time}:00`).getTime()
-const first = session('政治', '2026-12-20', '08:30', '11:30')
-const second = session('英语', '2026-12-20', '14:00', '17:00')
-const third = session('专业课', '2026-12-21', '08:30', '11:30')
+const first = session('政治', '2026-12-19', '08:30', '11:30')
+const second = session('英语', '2026-12-19', '14:00', '17:00')
+const third = session('专业课', '2026-12-20', '08:30', '11:30')
 const mode = (sessions: ExamSession[]): ExamMode => ({ id: 'test', name: '考试', kind: 'custom', sessions, demo: false })
 
 describe('考试状态', () => {
@@ -54,9 +54,11 @@ describe('日程与倒计时', () => {
   it('考研四场示例的日期和时间均可编辑', () => {
     const exam = createDefaults().modes.find(x => x.kind === 'postgrad')!
     expect(exam.demo).toBe(true)
+    expect(getSessionBounds(exam.sessions[0]).start).toBe(Date.parse('2026-12-19T00:30:00Z'))
+    expect(getSessionBounds(exam.sessions[3]).end).toBe(Date.parse('2026-12-20T09:00:00Z'))
     expect(exam.sessions.map(x => [x.date, x.start, x.end])).toEqual([
+      ['2026-12-19', '08:30', '11:30'], ['2026-12-19', '14:00', '17:00'],
       ['2026-12-20', '08:30', '11:30'], ['2026-12-20', '14:00', '17:00'],
-      ['2026-12-21', '08:30', '11:30'], ['2026-12-21', '14:00', '17:00'],
     ])
   })
 })

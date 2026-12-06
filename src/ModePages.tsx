@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { sortSessions, validateMode, type ExamMode, type ExamSession } from './domain'
+import { getCetLevels, setCetLevels } from './cet'
 import './mode-pages.css'
 
 type ModeLibraryProps = {
@@ -61,15 +62,16 @@ export function ModeLibrary({ modes, selectedId, onSelect, onEdit, onCreate, onB
   )
 }
 
-function newSession(): ExamSession {
+function newSession(timeZone?: ExamSession['timeZone']): ExamSession {
   const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  return { id, subject: '', date: '', start: '08:30', end: '11:30' }
+  return { id, subject: '', date: '', start: '08:30', end: '11:30', ...(timeZone ? { timeZone } : {}) }
 }
 
 export function ModeEditor({ mode, onSave, onCancel }: ModeEditorProps) {
   const [draft, setDraft] = useState<ExamMode>(() => ({ ...mode, sessions: mode.sessions.map((session) => ({ ...session })) }))
   const [errors, setErrors] = useState<string[]>([])
   const [confirmOverlap, setConfirmOverlap] = useState(false)
+  const cetLevels = draft.kind === 'english' && draft.id === 'english' && draft.cetAuto !== false ? getCetLevels(draft.sessions) : null
 
   function updateSession(id: string, field: keyof Omit<ExamSession, 'id'>, value: string) {
     setDraft((current) => ({ ...current, sessions: current.sessions.map((session) => session.id === id ? { ...session, [field]: value } : session) }))
@@ -107,6 +109,7 @@ export function ModeEditor({ mode, onSave, onCancel }: ModeEditorProps) {
         </section>
         <section className="editor-section" aria-labelledby="editor-sessions-heading">
           <div className="editor-section-title"><div><span className="editor-step">02</span><h2 id="editor-sessions-heading">考试场次</h2><span className="editor-count">{draft.sessions.length} 场</span></div><p>保存后将按考试时间自动排序</p></div>
+          {cetLevels && <fieldset><legend>选择考试级别</legend>{([4, 6] as const).map(level => <label key={level}><input type="checkbox" checked={cetLevels.includes(level)} disabled={cetLevels.length === 1 && cetLevels.includes(level)} onChange={(event) => { const levels = event.target.checked ? [...cetLevels, level].sort() : cetLevels.filter(item => item !== level); setDraft(current => ({ ...current, sessions: setCetLevels(current.sessions, levels) })); setConfirmOverlap(false); setErrors([]) }} /> 大学英语{level === 4 ? '四级' : '六级'}（CET-{level}） </label>)}</fieldset>}
           <div className="editor-sessions">
             {draft.sessions.length === 0 && <div className="editor-empty">还没有考试场次，添加第一场吧。</div>}
             {draft.sessions.map((session, index) => (
@@ -121,7 +124,7 @@ export function ModeEditor({ mode, onSave, onCancel }: ModeEditorProps) {
               </div>
             ))}
           </div>
-          <button className="editor-add" type="button" onClick={() => { setDraft((current) => ({ ...current, sessions: [...current.sessions, newSession()] })); setConfirmOverlap(false); setErrors([]) }}><span aria-hidden="true">＋</span> 添加考试场次</button>
+          <button className="editor-add" type="button" onClick={() => { setDraft((current) => ({ ...current, sessions: [...current.sessions, newSession(current.sessions[0]?.timeZone)] })); setConfirmOverlap(false); setErrors([]) }}><span aria-hidden="true">＋</span> 添加考试场次</button>
         </section>
         {errors.length > 0 && <div className="editor-alert" role="alert"><strong>请检查考试安排</strong><ul>{errors.map((error, index) => <li key={`${error}-${index}`}>{error}</li>)}</ul></div>}
         {confirmOverlap && <div className="editor-alert editor-overlap" role="alert"><strong>考试时间存在重叠</strong><p>重叠时将优先显示最早开始且尚未结束的场次。如确认无误，请再次点击保存。</p></div>}

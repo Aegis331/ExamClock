@@ -1,10 +1,13 @@
-/** 考试时间以设备当前本地时区解释，区间为 [start, end)。 */
+import { createCetSessions } from './cet'
+
+/** 未指定时区的考试使用设备本地时区，区间为 [start, end)。 */
 export interface ExamSession {
   id: string
   subject: string
   date: string
   start: string
   end: string
+  timeZone?: 'Asia/Shanghai'
 }
 
 export interface ExamMode {
@@ -13,6 +16,7 @@ export interface ExamMode {
   kind: 'postgrad' | 'english' | 'civil' | 'qualification' | 'custom'
   sessions: ExamSession[]
   demo: boolean
+  cetAuto?: boolean
 }
 
 export interface Settings {
@@ -43,21 +47,19 @@ export interface ReminderEvent {
   at: number
 }
 
-const demoSession = (id: string, subject: string, date: string, start: string, end: string): ExamSession => ({ id, subject, date, start, end })
+const demoSession = (id: string, subject: string, date: string, start: string, end: string, timeZone?: ExamSession['timeZone']): ExamSession => ({ id, subject, date, start, end, ...(timeZone ? { timeZone } : {}) })
 
 export function createDefaults(): AppData {
   return {
     version: 1,
     modes: [
       { id: 'postgrad', name: '考研模式', kind: 'postgrad', demo: true, sessions: [
-        demoSession('postgrad-1', '思想政治理论', '2026-12-20', '08:30', '11:30'),
-        demoSession('postgrad-2', '外国语', '2026-12-20', '14:00', '17:00'),
-        demoSession('postgrad-3', '业务课一', '2026-12-21', '08:30', '11:30'),
-        demoSession('postgrad-4', '业务课二', '2026-12-21', '14:00', '17:00'),
+        demoSession('postgrad-1', '思想政治理论', '2026-12-19', '08:30', '11:30', 'Asia/Shanghai'),
+        demoSession('postgrad-2', '外国语', '2026-12-19', '14:00', '17:00', 'Asia/Shanghai'),
+        demoSession('postgrad-3', '业务课一', '2026-12-20', '08:30', '11:30', 'Asia/Shanghai'),
+        demoSession('postgrad-4', '业务课二', '2026-12-20', '14:00', '17:00', 'Asia/Shanghai'),
       ] },
-      { id: 'english', name: '英语四六级模式', kind: 'english', demo: true, sessions: [
-        demoSession('english-1', '英语考试', '2026-12-19', '09:00', '11:20'),
-      ] },
+      { id: 'english', name: '英语四六级模式', kind: 'english', demo: true, sessions: createCetSessions(Date.now()) },
       { id: 'civil', name: '公务员考试模式', kind: 'civil', demo: true, sessions: [
         demoSession('civil-1', '行政职业能力测验', '2026-12-20', '09:00', '11:00'),
         demoSession('civil-2', '申论', '2026-12-20', '14:00', '17:00'),
@@ -74,20 +76,25 @@ export function createDefaults(): AppData {
 }
 
 /** 严格解析本地日历日期，避免 Date 自动修正非法日期。 */
-function localTimestamp(date: string, time: string): number {
+function localTimestamp(date: string, time: string, timeZone?: ExamSession['timeZone']): number {
   const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
   const timeMatch = /^(\d{2}):(\d{2})$/.exec(time)
   if (!dateMatch || !timeMatch) return NaN
   const [, y, m, d] = dateMatch.map(Number)
   const [, hour, minute] = timeMatch.map(Number)
   if (hour > 23 || minute > 59 || y < 100) return NaN
+  if (timeZone === 'Asia/Shanghai') {
+    const calendar = new Date(Date.UTC(y, m - 1, d, hour, minute))
+    if (calendar.getUTCFullYear() !== y || calendar.getUTCMonth() !== m - 1 || calendar.getUTCDate() !== d) return NaN
+    return calendar.getTime() - 8 * 60 * 60 * 1000
+  }
   const value = new Date(y, m - 1, d, hour, minute)
   if (value.getFullYear() !== y || value.getMonth() !== m - 1 || value.getDate() !== d || value.getHours() !== hour || value.getMinutes() !== minute) return NaN
   return value.getTime()
 }
 
 export function getSessionBounds(session: ExamSession): { start: number; end: number } {
-  return { start: localTimestamp(session.date, session.start), end: localTimestamp(session.date, session.end) }
+  return { start: localTimestamp(session.date, session.start, session.timeZone), end: localTimestamp(session.date, session.end, session.timeZone) }
 }
 
 export function sortSessions(sessions: ExamSession[]): ExamSession[] {
