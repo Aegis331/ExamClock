@@ -21,7 +21,7 @@ describe('专注模式', () => {
     vi.stubGlobal('document', { visibilityState: 'visible' })
 
     const page = renderToStaticMarkup(<App />)
-    expect(page).toContain('手动计时')
+    expect(page.match(/手动计时/g)).toHaveLength(1)
     expect(page).not.toContain('测试科目')
     expect(page).not.toContain('2099年12月20日')
     expect(page).not.toContain('第 1 场')
@@ -35,9 +35,36 @@ describe('专注模式', () => {
     vi.stubGlobal('document', { visibilityState: 'visible' })
 
     const page = renderToStaticMarkup(<App />)
+    expect(page).toContain('考研模式')
     expect(page).toContain('测试科目')
     expect(page).toContain('2099年12月20日')
     expect(page).toContain('第 1 场')
+  })
+
+  it('模式名称与科目相同时只显示一次，保留场次和时间', () => {
+    const data = createDefaults()
+    data.modes[0].name = '自选考试'
+    data.modes[0].sessions = [{ id: 'one', subject: '自选考试', date: '2099-12-20', start: '08:30', end: '11:30' }]
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'exam-clock-v1' ? JSON.stringify(data) : null })
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+    vi.stubGlobal('document', { visibilityState: 'visible' })
+
+    const page = renderToStaticMarkup(<App />)
+    expect(page.match(/自选考试/g)).toHaveLength(1)
+    expect(page).toContain('第 1 场')
+    expect(page).toContain('2099年12月20日')
+  })
+
+  it('考试结束时状态文字只显示一次', () => {
+    const data = createDefaults()
+    data.modes[0].sessions = [{ id: 'one', subject: '测试科目', date: '2000-01-01', start: '08:30', end: '11:30' }]
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'exam-clock-v1' ? JSON.stringify(data) : null })
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+    vi.stubGlobal('document', { visibilityState: 'visible' })
+
+    const page = renderToStaticMarkup(<App />)
+    expect(page.match(/考试安排已结束/g)).toHaveLength(1)
+    expect(page).toContain('考研模式')
   })
 })
 
