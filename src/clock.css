@@ -1,0 +1,39 @@
+.flip-clock { display: flex; align-items: flex-start; justify-content: center; width: 100%; }
+.flip-group { min-width: 0; }
+.flip-digits { display: flex; gap: clamp(4px, .7vw, 10px); }
+.flip-digit { display: block; position: relative; overflow: hidden; perspective: 600px; width: clamp(38px, 8.3vw, 116px); height: clamp(60px, 12.3vw, 166px); border: 1px solid rgba(255,255,255,.075); border-radius: clamp(5px, .7vw, 10px); background: #1b2028; box-shadow: 0 10px 30px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.035); }
+.flip-digit::after { position: absolute; z-index: 5; top: 50%; left: 0; right: 0; height: 1px; content: ''; background: rgba(0,0,0,.56); box-shadow: 0 1px rgba(255,255,255,.05); pointer-events: none; }
+.flip-half { position: absolute; left: 0; width: 100%; height: 50%; overflow: hidden; backface-visibility: hidden; }
+.flip-static-top, .flip-flipping-top { top: 0; }
+.flip-static-bottom, .flip-flipping-bottom { bottom: 0; }
+.flip-digit-face { position: absolute; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 200%; color: #f4f3ef; font-family: 'Arial', sans-serif; font-size: clamp(46px, 10.2vw, 140px); font-weight: 500; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; background: linear-gradient(180deg,rgba(255,255,255,.025) 0%,rgba(255,255,255,0) 49.9%,rgba(0,0,0,.1) 50%,rgba(0,0,0,.02) 100%), #1b2028; }
+.flip-static-bottom .flip-digit-face, .flip-flipping-bottom .flip-digit-face { top: -100%; }
+.flip-flipping-top { z-index: 3; transform-origin: 50% 100%; animation: flip-top 240ms cubic-bezier(.4,0,1,1) both; }
+.flip-flipping-bottom { z-index: 4; transform-origin: 50% 0; animation: flip-bottom 240ms cubic-bezier(0,0,.2,1) 240ms both; }
+.flip-flipping-top::after, .flip-flipping-bottom::after { content: ''; position: absolute; inset: 0; background: #000; pointer-events: none; }
+.flip-flipping-top::after { animation: flip-shadow-top 240ms ease-in both; }
+.flip-flipping-bottom::after { animation: flip-shadow-bottom 240ms ease-out 240ms both; }
+.flip-separator { display: block; padding: 0 clamp(3px, 1vw, 15px); color: var(--gold, #d6a45d); font-size: clamp(28px, 5.2vw, 72px); font-weight: 300; line-height: clamp(60px, 12.3vw, 166px); transform: translateY(-.045em); }
+.flip-label { display: block; margin-top: 14px; color: var(--muted, #929aa7); font-size: 10px; font-weight: 600; letter-spacing: .23em; text-align: center; }
+.flip-label-zh { font-size: 10px; letter-spacing: .05em; }
+.flip-clock-large .flip-digit { width: clamp(40px, 10vw, 150px); height: clamp(64px, 15vw, 216px); }
+.flip-clock-large .flip-digit-face { font-size: clamp(48px, 12.5vw, 180px); }
+.flip-clock-large .flip-separator { line-height: clamp(64px, 15vw, 216px); }
+@keyframes flip-top { from { transform: rotateX(0deg); } to { transform: rotateX(-90deg); } }
+@keyframes flip-bottom { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
+@keyframes flip-shadow-top { from { opacity: 0; } to { opacity: .24; } }
+@keyframes flip-shadow-bottom { from { opacity: .24; } to { opacity: 0; } }
+.manual-panel { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 16px; margin: 28px auto 0; }
+.manual-fields, .manual-actions { display: flex; align-items: end; gap: 10px; }
+.manual-field { display: flex; flex-direction: column; gap: 7px; color: var(--muted, #929aa7); font-size: 12px; text-align: left; }
+.manual-field input { box-sizing: border-box; width: 84px; height: 44px; border: 1px solid var(--border, #323842); border-radius: 7px; outline: none; background: var(--surface, #171b22); color: var(--text, #f3f4f6); font: inherit; font-size: 16px; text-align: center; }
+.manual-field input:focus-visible, .manual-panel button:focus-visible { outline: 2px solid var(--gold, #d6a45d); outline-offset: 2px; }
+.manual-field input:disabled { opacity: .6; }
+.manual-field-separator { padding-bottom: 11px; color: var(--muted, #929aa7); }
+.manual-panel button { min-height: 44px; padding: 0 21px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: filter .2s, border-color .2s; }
+.manual-panel button:hover { filter: brightness(1.12); }
+.manual-primary { border: 1px solid var(--gold, #d6a45d); background: var(--gold, #d6a45d); color: #17130e; }
+.manual-reset { border: 1px solid var(--border, #323842); background: var(--surface, #171b22); color: var(--text, #f3f4f6); }
+.manual-error { flex-basis: 100%; margin: 0; color: #e98a80; font-size: 13px; text-align: center; }
+@media (max-width: 500px) { .flip-digit { width: clamp(36px, 10.4vw, 52px); height: clamp(57px, 16vw, 80px); } .flip-digit-face { font-size: clamp(44px, 13vw, 68px); } .flip-clock-large .flip-digit { width: clamp(36px, 10.4vw, 52px); height: clamp(57px, 16vw, 80px); } .flip-clock-large .flip-digit-face { font-size: clamp(44px, 13vw, 68px); } .flip-separator, .flip-clock-large .flip-separator { padding: 0 4px; line-height: clamp(57px, 16vw, 80px); font-size: 30px; } .flip-label { margin-top: 10px; font-size: 9px; letter-spacing: .1em; } .flip-label-zh { display: none; } .manual-panel { gap: 14px; } }
+@media (prefers-reduced-motion: reduce) { .flip-flipping-top, .flip-flipping-bottom, .flip-flipping-top::after, .flip-flipping-bottom::after { animation: none; } .manual-panel button { transition: none; } }
