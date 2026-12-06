@@ -59,7 +59,40 @@ npm run preview
 
 网站在浏览器中生成随机 UUID，保存在 `localStorage` 的 `exam_clock_visitor_id` 中；同一浏览器在最近一次成功提交后 30 分钟内不再提交，时间戳保存在 `exam_clock_last_visit`。服务端也对同一 ID 在 30 分钟内的访问原子去重。浏览器存储不可用、接口或数据库不可用时，统计静默跳过，计时器仍可使用。ID 可由用户修改或清除，因此它只适合粗略统计，不用于身份认证。不同浏览器或清除存储后会生成不同 ID。
 
-Pages 使用原有构建命令 `npm run build` 和输出目录 `dist`。仓库根目录的 `functions/api/visit` 是 Pages Function；无需迁移到独立 Worker。`public/_routes.json` 限定只有访问接口路径调用 Function。`npm run dev` 和 `npm run preview` 只运行 Vite，不执行 Pages Functions；如需连同 Function 测试，使用 [Wrangler 的 Pages 本地开发](https://developers.cloudflare.com/pages/functions/local-development/)及[本地 D1](https://developers.cloudflare.com/d1/best-practices/local-development/)，不要将本地测试连接生产数据库，也不要提交本地 `.wrangler/`、`.dev.vars` 或其他凭据。本仓库不提供 Wrangler 部署配置，以免覆盖现有 Pages 控制台配置。
+Pages 使用原有构建命令 `npm run build` 和输出目录 `dist`；仓库根目录的 `functions/` 由 Pages Functions 执行，无需迁移到独立 Worker。`public/_routes.json` 将访问统计和管理后台的相关路径交给 Functions。`npm run dev` 和 `npm run preview` 只运行 Vite，不执行 Pages Functions；联合测试需要 [Wrangler 的 Pages 本地开发](https://developers.cloudflare.com/pages/functions/local-development/)和[本地 D1](https://developers.cloudflare.com/d1/best-practices/local-development/)。不要将本地测试连接生产数据库，也不要提交本地 `.wrangler/`、`.dev.vars` 或其他凭据。本仓库不提供 Wrangler 部署配置，以免覆盖现有 Pages 控制台配置。
+
+### 私人管理后台
+
+管理员可在正式站点的 `/admin` 登录，查看只读访客汇总和记录，并导出 CSV。导出沿用当前 UUID 搜索条件，按 UUID 升序输出，与列表所选排序无关；导出不是事务快照，期间新加入的记录可能不在文件中。界面使用 UTC+8：今日新增按首次访问时间统计，今日有计数记录按最近一次计数访问时间统计；这不是历史每日访问量或实时在线人数。后台不会发送匿名访问统计请求。
+
+在启用后台前，先完成下文的生产统计配置，然后执行以下步骤：
+
+1. 在 Cloudflare 控制台选择现有 `VISITOR_DB` 所绑定的生产 D1 数据库，在 Console 执行一次 [migrations/0002_admin_security.sql](migrations/0002_admin_security.sql) 的全部内容。该 migration 只创建管理后台所需的安全表，不修改 `visitors` 表或访客记录；已经执行过时无需重复执行。若使用 Wrangler，先核对账户和数据库名称，再运行 `npx wrangler d1 execute <数据库名称> --remote --file=./migrations/0002_admin_security.sql`。不要把占位名称当作真实数据库名称。
+2. 在 **Workers & Pages > 现有 Pages 项目 > Settings > Variables and Secrets** 中选择 **Production > Add**，分别输入以下名称和值，选择 **Encrypt** 创建 Secret 后保存：`ADMIN_PASSWORD` 为自行设置的强密码；`ADMIN_SESSION_SECRET` 为独立生成的高强度随机密钥，至少 32 字节。可以在本机执行 `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` 生成 32 字节随机值的十六进制表示，再将输出安全地复制到控制台。不要复用密码作为密钥，也不要把两者放入前端变量、源代码或 Git 仓库。
+3. 确认 Production 已绑定 `VISITOR_DB`，并将 `ANALYTICS_ALLOWED_ORIGIN` 设置为唯一正式站点的完整 HTTPS 来源，例如 `https://example.com`，不带路径、末尾斜杠或通配符。后台对实际请求来源和主机进行检查；生产正式域名以外的 Pages 地址不能访问后台。缺少配置时后台拒绝访问。
+4. Preview 环境不要配置管理员 Secrets，也不要绑定生产数据库。保存配置后重新部署 Pages；Pages 的变量和 Secret 变更在下一次部署时生效。构建命令和输出目录保持不变。
+5. 在正式域名访问 `/admin`，确认正确密码可以登录、错误密码无法登录、退出后需要重新登录；在未登录的浏览器确认访客数据和 CSV 接口被拒绝。在 `*.pages.dev` 或其他非正式域名确认后台不可访问。打开首页确认计时器和匿名统计仍正常。数据库、Secrets、正式域名与生产环境的实际效果必须在自己的 Cloudflare 账户中验证。
+
+后台使用有效期 24 小时的安全签名会话，Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`；访客数据接口会在服务端验证会话。登录限流使用 D1 中持久化的全局计数：从首次尝试开始的 15 分钟窗口内最多 5 次尝试，成功登录也计入。该限制在实例之间共享，数据库不可用时拒绝登录；其他人持续尝试也可能使管理员暂时无法登录，等待窗口结束后再试。它不依赖浏览器限制，也不额外保存访客 IP。
+
+#### 修改密码或会话密钥
+
+在同一 Pages 项目的 **Production > Variables and Secrets** 中更新 `ADMIN_PASSWORD`；如需轮换签名密钥，更新 `ADMIN_SESSION_SECRET` 并使用新生成的独立随机值。保存后重新部署，确认正式域名已切换到新部署，再访问后台并用新密码登录，使服务端观察到新凭据并撤销旧会话。登录后，在确认正确的生产 D1 数据库后，通过 Console 执行 `DELETE FROM admin_sessions;` 清除所有会话，然后重新登录验证。该语句只清除管理员会话，不删除访客记录。
+
+如果凭据从 A 改成 B，部署后尚未使用 B 成功登录就回退成 A，服务端可能无法观察到中间的 B；因此每次轮换都应执行上述登录和会话清理，回退前也应清除会话。修改密码前的部署不会立即获得新值，回滚部署可能恢复旧配置。不要在提交、截图、日志或工单中包含密码、密钥或 Cookie。
+
+#### 本地联合测试
+
+联合测试需要本地 D1 中的两份 migration（`0001_visitors.sql` 和 `0002_admin_security.sql`）；按 [Cloudflare 本地 D1 文档](https://developers.cloudflare.com/d1/best-practices/local-development/)初始化独立测试库，切勿使用生产数据。本仓库的普通 Vite 开发服务器不运行 Functions。构建后，可用 Wrangler 的 `pages dev` 启动 HTTPS 服务并绑定本地 D1；`--d1 VISITOR_DB` 和 `--persist-to` 指向本地资源。将允许来源设为本地 HTTPS 地址，并单独设置仅用于本地的密码及随机会话密钥；不要复用生产凭据。自签名证书可能需要浏览器确认，测试完毕后停止服务。
+
+例如，以下启动命令中的密码和密钥仅是本地测试值：
+
+```bash
+npm run build
+npx --yes wrangler@4.171.0 pages dev dist --d1 VISITOR_DB --persist-to .wrangler/admin-local --port 8902 --local-protocol https --binding ANALYTICS_ALLOWED_ORIGIN=https://localhost:8902 --binding ADMIN_PASSWORD=local-test-password --binding ADMIN_SESSION_SECRET=local-test-key-0123456789abcdef0123456789
+```
+
+在 `https://localhost:8902/admin` 验证登录、统计和退出。命令行参数会出现在进程信息或终端历史中，因此不要通过这种方式传入真实凭据。`.wrangler/`、本地配置和测试密钥不得提交；在暂存前用 `git status --untracked-files=all` 检查，不要假设本地忽略规则已经提交到仓库。
 
 ### 首次启用生产统计
 
@@ -79,7 +112,7 @@ Pages 使用原有构建命令 `npm run build` 和输出目录 `dist`。仓库�
 
 ### 查看和清理记录
 
-在 Cloudflare 控制台选择正确的 D1 数据库并打开 Console。以下 SQL 不提供公开查询接口；时间为 UTC，`last_visit` 是最近一次被计数的访问时间。
+在 Cloudflare 控制台选择正确的 D1 数据库并打开 Console。以下 SQL 直接在控制台执行；时间为 UTC，`last_visit` 是最近一次被计数的访问时间。
 
 ```sql
 -- 查看汇总
