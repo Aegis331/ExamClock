@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私说明 · 考时</title>
+  <style>
+    body { max-width: 48rem; margin: 3rem auto; padding: 0 1.25rem; font: 16px/1.8 system-ui, sans-serif; color: #242424; }
+    h1, h2 { line-height: 1.35; }
+    h2 { margin-top: 2rem; font-size: 1.2rem; }
+    code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>隐私说明</h1>
+    <p>考时使用匿名访客 ID 粗略统计网站访问情况，不需要注册或登录。考试安排、设置和计时状态保存在当前浏览器，不作为访问统计数据提交。</p>
+
+    <h2>访客 ID 与访问记录</h2>
+    <p>浏览器首次打开网站时会生成随机 UUID，并保存在本网站的 localStorage 中，键名为 <code>exam_clock_visitor_id</code>。浏览器还会保存最近一次成功提交统计的时间，键名为 <code>exam_clock_last_visit</code>。这两个值会一直保留到您清除本网站的浏览器数据；清除后再次访问会生成新的 ID。网站不使用浏览器指纹。</p>
+    <p>在统计服务启用时，浏览器会向本站异步发送 ID。数据库只保存该 ID、首次访问时间、最近一次计数的访问时间和累计访问次数，时间由服务器以 UTC 生成。同一浏览器在 30 分钟内重复打开或刷新通常不会重复计数；禁用存储、网络或统计服务出现问题时，可能不会计数。ID 可以由浏览器用户修改，不能用来认证身份，统计结果也不保证完全准确。</p>
+
+    <h2>保存时间与服务提供商</h2>
+    <p>数据库记录的建议保留期限为最近一次计数后 90 天，由网站运营者定期手动清理，并非自动到期。数据库清理不会删除您浏览器中的 ID；备份和基础设施日志可能有独立的保留期限。</p>
+    <p>本站通过 Cloudflare Pages 和 D1 提供网站及统计服务。应用统计代码不读取或保存 IP 地址、位置或设备信息；Cloudflare 作为网络服务提供商仍可能处理访问请求中的 IP 等网络信息，并可使用来源 IP 在边缘进行安全限流。</p>
+
+    <h2>浏览器数据控制</h2>
+    <p>您可以在浏览器的站点数据或隐私设置中清除本站数据，或禁止本站使用 localStorage。清除本站数据也会删除保存在本机的考试安排和设置。禁止存储会影响本地保存功能，但不会阻止打开计时器。</p>
+  </main>
+</body>
+</html>
